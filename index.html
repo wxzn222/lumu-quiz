@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>橹穆刷题网 - 实时排名</title>
+    <!-- 引入Tailwind CSS，快速做样式（不用自己写大量CSS） -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 简单的自定义样式 */
+        .hidden { display: none; }
+        .active { display: block; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <!-- 顶部导航 -->
+    <header class="bg-blue-600 text-white py-4 px-6">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold">橹穆刷题网</h1>
+            <button id="rankBtn" class="bg-white text-blue-600 px-4 py-2 rounded hover:bg-gray-200">查看排行榜</button>
+        </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="container mx-auto px-6 py-8">
+        <!-- 1. 输入昵称页面 -->
+        <section id="nicknamePage" class="active max-w-md mx-auto bg-white p-8 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold mb-6 text-center">欢迎来到橹穆刷题网</h2>
+            <div class="mb-4">
+                <label for="nickname" class="block mb-2">请输入你的昵称：</label>
+                <input type="text" id="nickname" class="w-full px-4 py-2 border border-gray-300 rounded" placeholder="比如：刷题小能手">
+            </div>
+            <button id="startBtn" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700">开始刷题</button>
+        </section>
+
+        <!-- 2. 答题页面 -->
+        <section id="quizPage" class="hidden max-w-lg mx-auto bg-white p-8 rounded-lg shadow-md">
+            <div class="flex justify-between items-center mb-6">
+                <div>题数：<span id="currentNum">1</span>/<span id="totalNum">5</span></div>
+                <div class="text-red-600 font-bold">计时：<span id="timer">00:00</span></div>
+            </div>
+            <div id="questionContainer" class="mb-8">
+                <!-- 题目内容会通过JS动态生成 -->
+            </div>
+            <div id="optionsContainer" class="grid gap-3 mb-8">
+                <!-- 选项会通过JS动态生成 -->
+            </div>
+            <button id="nextBtn" class="w-full bg-green-600 text-white py-2 rounded hover:bg-green-700 hidden">下一题</button>
+            <button id="submitBtn" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 hidden">提交成绩</button>
+        </section>
+
+        <!-- 3. 结果页面 -->
+        <section id="resultPage" class="hidden max-w-md mx-auto bg-white p-8 rounded-lg shadow-md text-center">
+            <h2 class="text-xl font-bold mb-4">答题完成！</h2>
+            <p class="mb-2">你的昵称：<span id="resultNickname"></span></p>
+            <p class="mb-2">答对题数：<span id="correctNum">0</span>/5</p>
+            <p class="mb-2">用时：<span id="resultTime">00:00</span></p>
+            <p class="mb-6 font-bold text-green-600">最终得分：<span id="finalScore">0</span></p>
+            <button id="restartBtn" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 mb-3">重新刷题</button>
+            <button id="goRankBtn" class="w-full bg-gray-600 text-white py-2 rounded hover:bg-gray-700">查看排行榜</button>
+        </section>
+
+        <!-- 4. 排行榜页面 -->
+        <section id="rankPage" class="hidden max-w-md mx-auto bg-white p-8 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold mb-6 text-center">刷题排行榜</h2>
+            <div id="rankList" class="space-y-3">
+                <!-- 排名列表会通过JS动态生成 -->
+            </div>
+            <button id="backBtn" class="w-full mt-6 bg-blue-600 text-white py-2 rounded hover:bg-blue-700">返回刷题</button>
+        </section>
+    </main>
+
+    <script>
+        // 1. 题库数据（你可以自己加更多题）
+        const questions = [
+            {
+                id: 1,
+                title: "JavaScript中，以下哪个不是基本数据类型？",
+                options: ["String", "Number", "Object", "Boolean"],
+                answer: 2 // 正确选项的索引（从0开始）
+            },
+            {
+                id: 2,
+                title: "HTML中，<a>标签的哪个属性用于指定链接地址？",
+                options: ["href", "src", "link", "url"],
+                answer: 0
+            },
+            {
+                id: 3,
+                title: "CSS中，设置文字颜色的属性是？",
+                options: ["font-color", "color", "text-color", "bg-color"],
+                answer: 1
+            },
+            {
+                id: 4,
+                title: "以下哪个不是Vue的核心特性？",
+                options: ["双向数据绑定", "虚拟DOM", "生命周期", "后端路由"],
+                answer: 3
+            },
+            {
+                id: 5,
+                title: "HTTP协议中，GET请求的主要特点是？",
+                options: ["请求参数在URL中", "可以传输大量数据", "比POST更安全", "不能缓存"],
+                answer: 0
+            }
+        ];
+
+        // 2. 全局变量
+        let currentQuestionIndex = 0; // 当前题目索引
+        let correctCount = 0; // 答对题数
+        let nickname = ""; // 用户昵称
+        let timer = null; // 计时器
+        let seconds = 0; // 答题用时（秒）
+        let rankList = JSON.parse(localStorage.getItem("rankList")) || []; // 排行榜数据（存在本地）
+
+        // 3. 获取DOM元素
+        const nicknamePage = document.getElementById("nicknamePage");
+        const quizPage = document.getElementById("quizPage");
+        const resultPage = document.getElementById("resultPage");
+        const rankPage = document.getElementById("rankPage");
+        const nicknameInput = document.getElementById("nickname");
+        const startBtn = document.getElementById("startBtn");
+        const rankBtn = document.getElementById("rankBtn");
+        const currentNum = document.getElementById("currentNum");
+        const totalNum = document.getElementById("totalNum");
+        const questionContainer = document.getElementById("questionContainer");
+        const optionsContainer = document.getElementById("optionsContainer");
+        const nextBtn = document.getElementById("nextBtn");
+        const submitBtn = document.getElementById("submitBtn");
+        const resultNickname = document.getElementById("resultNickname");
+        const correctNum = document.getElementById("correctNum");
+        const resultTime = document.getElementById("resultTime");
+        const finalScore = document.getElementById("finalScore");
+        const restartBtn = document.getElementById("restartBtn");
+        const goRankBtn = document.getElementById("goRankBtn");
+        const rankListEl = document.getElementById("rankList");
+        const backBtn = document.getElementById("backBtn");
+        const timerEl = document.getElementById("timer");
+
+        // 4. 初始化函数
+        function init() {
+            totalNum.textContent = questions.length;
+            // 绑定事件
+            startBtn.addEventListener("click", startQuiz);
+            rankBtn.addEventListener("click", showRankPage);
+            nextBtn.addEventListener("click", nextQuestion);
+            submitBtn.addEventListener("click", submitResult);
+            restartBtn.addEventListener("click", restartQuiz);
+            goRankBtn.addEventListener("click", showRankPage);
+            backBtn.addEventListener("click", backToNickname);
+        }
+
+        // 5. 开始刷题
+        function startQuiz() {
+            nickname = nicknameInput.value.trim();
+            if (!nickname) {
+                alert("请输入你的昵称！");
+                return;
+            }
+            // 切换页面
+            nicknamePage.classList.add("hidden");
+            nicknamePage.classList.remove("active");
+            quizPage.classList.remove("hidden");
+            quizPage.classList.add("active");
+            // 重置状态
+            currentQuestionIndex = 0;
+            correctCount = 0;
+            seconds = 0;
+            // 启动计时器
+            startTimer();
+            // 加载第一题
+            loadQuestion();
+        }
+
+        // 6. 加载题目
+        function loadQuestion() {
+            const question = questions[currentQuestionIndex];
+            currentNum.textContent = currentQuestionIndex + 1;
+            // 渲染题目
+            questionContainer.innerHTML = `<h3 class="text-lg font-medium mb-4">${question.title}</h3>`;
+            // 渲染选项
+            optionsContainer.innerHTML = "";
+            question.options.forEach((option, index) => {
+                const optionEl = document.createElement("div");
+                optionEl.className = "p-3 border border-gray-300 rounded hover:bg-gray-50 cursor-pointer";
+                optionEl.textContent = `${String.fromCharCode(65 + index)}. ${option}`;
+                optionEl.dataset.index = index;
+                // 选项点击事件
+                optionEl.addEventListener("click", () => {
+                    // 禁用所有选项
+                    const allOptions = optionsContainer.querySelectorAll("div");
+                    allOptions.forEach(el => el.style.pointerEvents = "none");
+                    // 判断是否正确
+                    if (index === question.answer) {
+                        optionEl.classList.add("bg-green-100", "border-green-500");
+                        correctCount++;
+                    } else {
+                        optionEl.classList.add("bg-red-100", "border-red-500");
+                        // 标红正确选项
+                        allOptions[question.answer].classList.add("bg-green-100", "border-green-500");
+                    }
+                    // 显示下一题/提交按钮
+                    if (currentQuestionIndex < questions.length - 1) {
+                        nextBtn.classList.remove("hidden");
+                    } else {
+                        submitBtn.classList.remove("hidden");
+                    }
+                });
+                optionsContainer.appendChild(optionEl);
+            });
+        }
+
+        // 7. 下一题
+        function nextQuestion() {
+            nextBtn.classList.add("hidden");
+            currentQuestionIndex++;
+            loadQuestion();
+        }
+
+        // 8. 提交结果
+        function submitResult() {
+            // 停止计时器
+            clearInterval(timer);
+            // 计算得分（每题20分）
+            const score = correctCount * 20;
+            // 格式化用时
+            const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
+            const secs = (seconds % 60).toString().padStart(2, "0");
+            const timeStr = `${minutes}:${secs}`;
+            // 渲染结果页面
+            quizPage.classList.add("hidden");
+            quizPage.classList.remove("active");
+            resultPage.classList.remove("hidden");
+            resultPage.classList.add("active");
+            resultNickname.textContent = nickname;
+            correctNum.textContent = correctCount;
+            resultTime.textContent = timeStr;
+            finalScore.textContent = score;
+            // 保存到排行榜
+            saveToRank(score, timeStr);
+        }
+
+        // 9. 保存到排行榜
+        function saveToRank(score, timeStr) {
+            const newRecord = {
+                nickname: nickname,
+                score: score,
+                time: timeStr,
+                timeSeconds: seconds, // 用于排序
+                date: new Date().toLocaleString()
+            };
+            // 添加新记录
+            rankList.push(newRecord);
+            // 排序（先按分数降序，再按用时升序）
+            rankList.sort((a, b) => {
+                if (b.score !== a.score) {
+                    return b.score - a.score;
+                } else {
+                    return a.timeSeconds - b.timeSeconds;
+                }
+            });
+            // 只保留前20条
+            if (rankList.length > 20) {
+                rankList = rankList.slice(0, 20);
+            }
+            // 保存到本地存储
+            localStorage.setItem("rankList", JSON.stringify(rankList));
+        }
+
+        // 10. 显示排行榜
+        function showRankPage() {
+            // 隐藏所有页面，显示排行榜
+            nicknamePage.classList.add("hidden");
+            quizPage.classList.add("hidden");
+            resultPage.classList.add("hidden");
+            rankPage.classList.remove("hidden");
+            rankPage.classList.add("active");
+            // 渲染排行榜
+            renderRankList();
+        }
+
+        // 11. 渲染排行榜
+        function renderRankList() {
+            if (rankList.length === 0) {
+                rankListEl.innerHTML = "<p class='text-center text-gray-500'>暂无排名数据</p>";
+                return;
+            }
+            rankListEl.innerHTML = "";
+            rankList.forEach((item, index) => {
+                const rankItem = document.createElement("div");
+                rankItem.className = "flex justify-between items-center p-3 border-b border-gray-100";
+                // 前三名加特殊样式
+                let rankClass = "";
+                if (index === 0) rankClass = "bg-yellow-100 text-yellow-600";
+                if (index === 1) rankClass = "bg-gray-200 text-gray-600";
+                if (index === 2) rankClass = "bg-amber-100 text-amber-600";
+                rankItem.innerHTML = `
+                    <div class="flex items-center">
+                        <span class="w-8 h-8 flex items-center justify-center rounded-full ${rankClass} font-bold mr-3">${index + 1}</span>
+                        <span>${item.nickname}</span>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <span class="font-bold">${item.score}分</span>
+                        <span class="text-gray-500">${item.time}</span>
+                    </div>
+                `;
+                rankListEl.appendChild(rankItem);
+            });
+        }
+
+        // 12. 重新刷题
+        function restartQuiz() {
+            resultPage.classList.add("hidden");
+            resultPage.classList.remove("active");
+            nicknamePage.classList.remove("hidden");
+            nicknamePage.classList.add("active");
+            nicknameInput.value = nickname; // 保留昵称
+        }
+
+        // 13. 返回昵称页面
+        function backToNickname() {
+            rankPage.classList.add("hidden");
+            rankPage.classList.remove("active");
+            nicknamePage.classList.remove("hidden");
+            nicknamePage.classList.add("active");
+        }
+
+        // 14. 启动计时器
+        function startTimer() {
+            clearInterval(timer);
+            seconds = 0;
+            timer = setInterval(() => {
+                seconds++;
+                const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
+                const secs = (seconds % 60).toString().padStart(2, "0");
+                timerEl.textContent = `${minutes}:${secs}`;
+            }, 1000);
+        }
+
+        // 初始化
+        init();
+    </script>
+</body>
+</html>
